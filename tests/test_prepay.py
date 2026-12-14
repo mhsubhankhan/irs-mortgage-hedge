@@ -7,7 +7,7 @@ import pytest
 
 from src.book import DEFAULT_BOOK, book_cashflows, loan_cashflows
 from src.data import load_f17_yields, par_rates_from_zeros, zero_curve_on
-from src.prepay import PrepaymentModel, build_hedge, outstanding_balance, scenario_pnl
+from src.prepay import AUSTRALIAN_MODEL, STRESS_MODEL, PrepaymentModel, build_hedge, outstanding_balance, scenario_pnl
 from src.stress import parallel
 
 F17_PATH = Path("data/raw/f17hist.xlsx")
@@ -56,3 +56,13 @@ def test_expected_balance_hedge_is_asymmetric(par):
     down = scenario_pnl(DEFAULT_BOOK, par, parallel(par, -200), model, hedges)["net"]
     assert abs(up) < 0.2e6
     assert down < -1e6
+
+
+def test_australian_case_hurts_less(par):
+    """Weaker refinancing (break costs) -> smaller over-hedging loss when rates fall."""
+    assert AUSTRALIAN_MODEL.cpr(-200) == pytest.approx(0.15)
+    hedges = build_hedge(DEFAULT_BOOK, par, cpr=0.10)
+    shift = parallel(par, -200)
+    au = scenario_pnl(DEFAULT_BOOK, par, shift, AUSTRALIAN_MODEL, hedges)["net"]
+    stress = scenario_pnl(DEFAULT_BOOK, par, shift, STRESS_MODEL, hedges)["net"]
+    assert stress < au < 0

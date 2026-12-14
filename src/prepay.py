@@ -42,6 +42,19 @@ class PrepaymentModel:
         return min(self.base_cpr + self.slope_per_100bp * incentive, self.cap)
 
 
+# Two named cases (both ASSUMPTIONS; compare them in the report):
+#
+# STRESS: US-style refinancing. Borrowers refinance freely when rates fall.
+STRESS_MODEL = PrepaymentModel(base_cpr=0.10, slope_per_100bp=0.10, cap=0.40)
+#
+# AUSTRALIAN: fixed-rate borrowers mostly wait for the fixed term to end
+# (observed at the brokerage). Breaking a fixed loan triggers a break cost of
+# roughly the lender's mark-to-market loss, which wipes out most of the gain
+# from refinancing. What's left: house sales (the base CPR) and the limited
+# extra repayments lenders allow on fixed loans, so the response is much weaker.
+AUSTRALIAN_MODEL = PrepaymentModel(base_cpr=0.10, slope_per_100bp=0.025, cap=0.20)
+
+
 def outstanding_balance(cashflows: pd.DataFrame, months: int = 36) -> pd.Series:
     """Fixed-rate balance still on the book at the start of each month."""
     return cashflows.groupby("month")["balance_start"].sum().reindex(range(1, months + 1), fill_value=0.0)
