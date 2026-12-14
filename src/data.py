@@ -21,6 +21,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from src.schedule import fixed_leg_frequency, payment_times
+
 # RBA spreadsheets carry ~10 rows of metadata above the data.
 # The row whose first cell is "Series ID" holds codes like "FZCY250D".
 SERIES_ID_LABEL = "Series ID"
@@ -66,17 +68,12 @@ def zero_curve_on(yields: pd.DataFrame, date: str | pd.Timestamp) -> pd.Series:
     return curve
 
 
-def fixed_leg_frequency(maturity: float) -> int:
-    """AUD market convention: <=3y swaps pay quarterly (vs 3M BBSW), >3y semi-annually (vs 6M BBSW)."""
-    return 4 if maturity <= 3 else 2
-
-
 def par_rates_from_zeros(
     zeros: pd.Series,
     maturities: list[float] | None = None,
     spread_bp: float = 0.0,
 ) -> pd.Series:
-    """Par swap rate for each maturity, from continuously-compounded zero rates.
+    """Par rate for each maturity (3M, 6M, then 1y..10y swaps), from continuously-compounded zero rates.
 
         D(t) = exp(-z(t) * t)
         S(T) = (1 - D(T)) / sum_i tau_i * D(t_i)
@@ -89,7 +86,9 @@ def par_rates_from_zeros(
     F17 is a government curve; real swap rates sit above it by the swap spread.
     """
     if maturities is None:
-        maturities = [float(m) for m in range(1, 11)]
+        # 3M and 6M stand in for BBSW money-market rates at the short end;
+        # without them the curve would be flat (and wrong) below 1 year.
+        maturities = [0.25, 0.5, *[float(m) for m in range(1, 11)]]
 
     tenors = zeros.index.to_numpy(dtype=float)
     discount = pd.Series(np.exp(-zeros.to_numpy(dtype=float) * tenors), index=tenors)  # D(t)
@@ -98,7 +97,7 @@ def par_rates_from_zeros(
     for T in maturities:
         freq = fixed_leg_frequency(T)
         tau = 1 / freq
-        pay_times = np.round(np.arange(1, int(round(T * freq)) + 1) * tau, 2)
+        pay_times = np.round(payment_times(T, freq), 2)
         annuity = tau * discount.loc[pay_times].sum()  # sum tau_i * D(t_i)
         par[T] = (1 - discount.loc[T]) / annuity
 
