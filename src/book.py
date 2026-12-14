@@ -73,12 +73,13 @@ def loan_cashflows(balance: float, rate: float, fixed_months: int, amortisation_
     rows = []
     outstanding = balance
     for month in range(1, fixed_months + 1):
+        balance_start = outstanding  # what the bank must fund this month
         interest = outstanding * rate / 12
         principal = payment - interest
         outstanding -= principal
         balloon = outstanding if month == fixed_months else 0.0  # repaid at par on reversion
         rows.append(
-            {"month": month, "interest": interest, "principal": principal,
+            {"month": month, "balance_start": balance_start, "interest": interest, "principal": principal,
              "balloon": balloon, "balance_after": outstanding - balloon}
         )
     cf = pd.DataFrame(rows)
