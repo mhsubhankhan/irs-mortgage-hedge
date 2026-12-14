@@ -1,0 +1,12 @@
+# Market data stays off GitHub (Bloomberg data is licensed; RBA files are easy to re-download)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+.pytest_cache/
+.DS_Store
