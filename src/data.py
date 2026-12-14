@@ -36,25 +36,43 @@ def tenor_from_series_id(series_id: str) -> float:
     return int(match.group(1)) / 100
 
 
+def load_rba_table(path: str | Path, sheet: str | int = 0) -> pd.DataFrame:
+    """Read any RBA statistical table sheet into a DataFrame: dates x Series IDs, raw values.
+
+    Every RBA table has the same layout (title rows, then a 'Series ID' row, then data),
+    so this one function covers F17, F6, F1, F2 ... and the bond data in the next project.
+    """
+    raw = pd.read_excel(path, sheet_name=sheet, header=None)
+    # Locate the metadata row by its label rather than a hard-coded row number,
+    # so a small layout change by the RBA doesn't silently shift everything.
+    id_row = raw.index[raw.iloc[:, 0] == SERIES_ID_LABEL][0]
+    series_ids = raw.iloc[id_row, 1:].dropna()
+    data = raw.iloc[id_row + 1 :, [0, *series_ids.index]]
+    data.columns = ["date", *series_ids.astype(str)]
+    data["date"] = pd.to_datetime(data["date"])
+    return data.set_index("date").apply(pd.to_numeric, errors="coerce").sort_index()
+
+
 def load_f17_yields(path: str | Path) -> pd.DataFrame:
     """Read the 'Yields' sheet of F17.
 
     Returns a DataFrame indexed by date, one column per tenor (in years),
     values as decimals (4.71% -> 0.0471), continuously compounded.
     """
-    raw = pd.read_excel(path, sheet_name="Yields", header=None)
+    data = load_rba_table(path, sheet="Yields") / 100  # per cent -> decimal
+    data.columns = pd.Index([tenor_from_series_id(s) for s in data.columns], dtype=float)
+    return data
 
-    # Locate the metadata rows by their label rather than a hard-coded row number,
-    # so a small layout change by the RBA doesn't silently shift everything.
-    id_row = raw.index[raw.iloc[:, 0] == SERIES_ID_LABEL][0]
-    series_ids = raw.iloc[id_row, 1:].dropna()
 
-    data = raw.iloc[id_row + 1 :, [0, *series_ids.index]]
-    data.columns = ["date", *[tenor_from_series_id(s) for s in series_ids]]
-    data["date"] = pd.to_datetime(data["date"])
-    data = data.set_index("date").astype(float) / 100  # per cent -> decimal
-    data.columns = data.columns.astype(float)  # tenors as numbers, so we can do maths on them
-    return data.sort_index()
+# RBA F6: average rate on OUTSTANDING owner-occupied fixed-rate loans with <=3y left to run.
+# That matches our book (existing loans, 0.5-3y left), better than new-loan rates.
+F6_FIXED_OUTSTANDING_LE3Y = "FLRHOOFA"
+
+
+def mortgage_rate_on(path: str | Path, date: str | pd.Timestamp, series_id: str = F6_FIXED_OUTSTANDING_LE3Y) -> float:
+    """Latest F6 lending rate on or before `date`, as a decimal. F6 is monthly."""
+    series = load_rba_table(path)[series_id].dropna()
+    return float(series.loc[: pd.Timestamp(date)].iloc[-1]) / 100
 
 
 def zero_curve_on(yields: pd.DataFrame, date: str | pd.Timestamp) -> pd.Series:

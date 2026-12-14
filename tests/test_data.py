@@ -52,3 +52,13 @@ def test_real_f17_snapshot():
     par = par_rates_from_zeros(curve)
     # Par rates sit close to zero rates when the curve is fairly flat
     assert (par - curve.loc[par.index]).abs().max() < 0.005
+
+
+F6_PATH = Path("data/raw/f06hist.xlsx")
+
+
+@pytest.mark.skipif(not F6_PATH.exists(), reason="F6 file not downloaded")
+def test_f6_mortgage_rate():
+    from src.data import mortgage_rate_on
+    rate = mortgage_rate_on(F6_PATH, "2026-11-30")  # F6 is monthly; uses Oct 2026
+    assert 0.02 < rate < 0.10

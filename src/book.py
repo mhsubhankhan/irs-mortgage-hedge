@@ -39,12 +39,22 @@ class MortgageBucket:
     amortisation_years: float = DEFAULT_AMORTISATION_YEARS
 
 
-# PLACEHOLDER rates from the project brief, to be replaced with RBA F6 data.
-DEFAULT_BOOK = [
-    MortgageBucket("1y fixes", 150e6, 0.062, 0.5, 1.0),
-    MortgageBucket("2y fixes", 200e6, 0.060, 1.0, 2.0),
-    MortgageBucket("3y fixes", 150e6, 0.059, 2.0, 3.0),
-]
+# RBA F6, FLRHOOFA, Oct 2026: outstanding owner-occupied fixed loans, <=3y residual term.
+# F6 gives one rate for the whole <=3y group, so every bucket uses it.
+# Scripts read the live value with src.data.mortgage_rate_on(); this is the fallback.
+F6_RATE_OCT_2026 = 0.0567
+
+
+def default_book(rate: float = F6_RATE_OCT_2026) -> list[MortgageBucket]:
+    """$500m book: balances and terms are ASSUMPTIONS, the rate is from RBA F6."""
+    return [
+        MortgageBucket("1y fixes", 150e6, rate, 0.5, 1.0),
+        MortgageBucket("2y fixes", 200e6, rate, 1.0, 2.0),
+        MortgageBucket("3y fixes", 150e6, rate, 2.0, 3.0),
+    ]
+
+
+DEFAULT_BOOK = default_book()
 
 
 def monthly_payment(balance: float, annual_rate: float, months: int) -> float:

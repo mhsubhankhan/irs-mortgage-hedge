@@ -8,14 +8,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.book import DEFAULT_BOOK, book_cashflows, value_book_by_bucket
+from src.book import book_cashflows, default_book, value_book_by_bucket
 from src.curve import bootstrap
-from src.data import load_f17_yields, par_rates_from_zeros, zero_curve_on
+from src.data import load_f17_yields, mortgage_rate_on, par_rates_from_zeros, zero_curve_on
 
 SNAPSHOT = "2026-11-30"
 FIG_DIR = Path("report/figures")
 curve = bootstrap(par_rates_from_zeros(zero_curve_on(load_f17_yields(Path("data/raw/f17hist.xlsx")), SNAPSHOT)))
 
+rate = mortgage_rate_on(Path("data/raw/f06hist.xlsx"), SNAPSHOT)
+DEFAULT_BOOK = default_book(rate)
 cf = book_cashflows(DEFAULT_BOOK)
 pv = value_book_by_bucket(cf, curve)
 
@@ -30,7 +32,7 @@ summary = pd.DataFrame(
 summary["PV_minus_balance_$m"] = summary["PV_$m"] - summary["balance_$m"]
 summary.loc["Total"] = summary.sum(numeric_only=True)
 summary.loc["Total", "rate_%"] = np.nan
-print(f"Mortgage book valued on curve {SNAPSHOT}  (rates are PLACEHOLDERS)\n")
+print(f"Mortgage book valued on curve {SNAPSHOT}  (mortgage rate {rate:.2%}, RBA F6 FLRHOOFA)\n")
 print(summary.round(2).to_string())
 
 # --- Chart: monthly cash flows by bucket (stacked) ---
