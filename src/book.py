@@ -66,29 +66,40 @@ def monthly_payment(balance: float, annual_rate: float, months: int) -> float:
     return balance * r / (1 - (1 + r) ** -months)
 
 
-def loan_cashflows(balance: float, rate: float, fixed_months: int, amortisation_years: float) -> pd.DataFrame:
-    """Month-by-month cash flows of one loan until its fixed period ends."""
+def loan_cashflows(
+    balance: float, rate: float, fixed_months: int, amortisation_years: float, cpr: float = 0.0
+) -> pd.DataFrame:
+    """Month-by-month cash flows of one loan until its fixed period ends.
+
+    cpr = constant prepayment rate, per year (Step 8). Each month a fraction
+    SMM = 1 - (1 - CPR)^(1/12) of the balance is repaid early, at par.
+    After a prepayment the monthly payment is recalculated on the smaller balance.
+    cpr = 0 gives the contractual cash flows used in Steps 4-7.
+    """
     n_total = int(round(amortisation_years * 12))
-    payment = monthly_payment(balance, rate, n_total)
+    smm = 1 - (1 - cpr) ** (1 / 12)
     rows = []
     outstanding = balance
     for month in range(1, fixed_months + 1):
         balance_start = outstanding  # what the bank must fund this month
+        payment = monthly_payment(outstanding, rate, n_total - month + 1)  # re-amortise on what's left
         interest = outstanding * rate / 12
         principal = payment - interest
         outstanding -= principal
+        prepayment = outstanding * smm
+        outstanding -= prepayment
         balloon = outstanding if month == fixed_months else 0.0  # repaid at par on reversion
         rows.append(
             {"month": month, "balance_start": balance_start, "interest": interest, "principal": principal,
-             "balloon": balloon, "balance_after": outstanding - balloon}
+             "prepayment": prepayment, "balloon": balloon, "balance_after": outstanding - balloon}
         )
     cf = pd.DataFrame(rows)
-    cf["total"] = cf["interest"] + cf["principal"] + cf["balloon"]
+    cf["total"] = cf["interest"] + cf["principal"] + cf["prepayment"] + cf["balloon"]
     cf["time"] = cf["month"] / 12  # years (simplification: month = 1/12 year)
     return cf
 
 
-def bucket_cashflows(bucket: MortgageBucket) -> pd.DataFrame:
+def bucket_cashflows(bucket: MortgageBucket, cpr: float = 0.0) -> pd.DataFrame:
     """Split the bucket into equal cohorts, one per month of remaining fixed term, e.g.
     1.0-2.0y -> cohorts fixed for 13, 14, ..., 24 months. Then stack their cash flows."""
     first = int(round(bucket.min_fixed_years * 12)) + 1
@@ -97,7 +108,7 @@ def bucket_cashflows(bucket: MortgageBucket) -> pd.DataFrame:
     cohort_balance = bucket.balance / len(months)
     frames = []
     for m in months:
-        cf = loan_cashflows(cohort_balance, bucket.rate, m, bucket.amortisation_years)
+        cf = loan_cashflows(cohort_balance, bucket.rate, m, bucket.amortisation_years, cpr)
         cf["cohort_months"] = m
         frames.append(cf)
     out = pd.concat(frames, ignore_index=True)
@@ -105,9 +116,9 @@ def bucket_cashflows(bucket: MortgageBucket) -> pd.DataFrame:
     return out
 
 
-def book_cashflows(buckets: list[MortgageBucket] = DEFAULT_BOOK) -> pd.DataFrame:
+def book_cashflows(buckets: list[MortgageBucket] = DEFAULT_BOOK, cpr: float = 0.0) -> pd.DataFrame:
     """All cash flows of the whole book, one row per cohort per month."""
-    return pd.concat([bucket_cashflows(b) for b in buckets], ignore_index=True)
+    return pd.concat([bucket_cashflows(b, cpr) for b in buckets], ignore_index=True)
 
 
 def value_cashflows(cashflows: pd.DataFrame, curve: DiscountCurve) -> float:
